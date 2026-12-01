@@ -6,7 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.view.View
 import android.widget.RemoteViews
-import com.dev.endurain.R
+import com.dev.zapfit.R
 
 class ZapfitSleepWidget : AppWidgetProvider() {
 

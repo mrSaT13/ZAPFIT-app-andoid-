@@ -2,7 +2,7 @@ name: endurain
 description: "ZAPFIT tracking mobile app (fork of Endurain)."
 publish_to: 'none'
 
-version: 0.8.14+46
+version: 0.9.0+47
 
 environment:
   sdk: ^3.0.0

@@ -1,4 +1,4 @@
-package com.dev.endurain
+package com.dev.zapfit
 
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt

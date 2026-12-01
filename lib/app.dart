@@ -9,6 +9,7 @@ import 'package:endurain/shared/widgets/app_bottom_nav.dart';
 import 'package:endurain/features/auth/login_screen.dart';
 import 'package:endurain/features/onboarding/onboarding_screen.dart';
 import 'package:endurain/features/onboarding/mode_selection_screen.dart';
+import 'package:endurain/features/settings/migration_prompt.dart';
 import 'package:endurain/core/services/secure_storage_service.dart';
 import 'package:endurain/core/services/auth_service.dart';
 import 'package:endurain/core/services/user_service.dart';
@@ -94,6 +95,7 @@ class _AppState extends State<App> {
           _isInitializing = false;
         });
       }
+      _scheduleMigrationPrompt();
       return;
     }
 
@@ -133,6 +135,7 @@ class _AppState extends State<App> {
         }
       }
     }
+    _scheduleMigrationPrompt();
   }
 
   /// [comment removed - encoding corrupted]
@@ -291,6 +294,14 @@ class _AppState extends State<App> {
   /// Вызов onboarding из настроек
   void showOnboarding() {
     setState(() => _showOnboarding = true);
+  }
+
+  /// Однократный диалог миграции после смены package name.
+  void _scheduleMigrationPrompt() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(MigrationPrompt.maybeShow(context));
+    });
   }
 
   /// Однократная автопроверка обновлений после входа (не чаще раза в сутки,
