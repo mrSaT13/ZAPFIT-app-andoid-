@@ -22,6 +22,7 @@ import 'package:endurain/features/settings/goals_screen.dart';
 import 'package:endurain/features/settings/about_page.dart';
 import 'package:endurain/features/settings/offline_map_download_screen.dart';
 import 'package:endurain/features/settings/server_settings_screen.dart';
+import 'package:endurain/features/settings/mobile_backup_card.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:endurain/core/utils/vo2max_calculator.dart';
 import 'package:endurain/core/services/training_metrics_service.dart';
@@ -1125,6 +1126,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           value: _settings.devCaptureEnabled,
           onChanged: (v) => _settings.setDevCaptureEnabled(v),
         ),
+        const SizedBox(height: 12),
+        const MobileBackupCard(),
         const SizedBox(height: 12),
         ListTile(
           leading: const Icon(Icons.tour, color: Colors.purple),

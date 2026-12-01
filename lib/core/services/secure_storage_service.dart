@@ -52,6 +52,40 @@ class SecureStorageService {
     }
   }
 
+  /// Ключи, которые разрешено переносить в зашифрованном бэкапе.
+  /// Пароль и токены намеренно исключены — после переезда пользователь
+  /// всё равно логинится заново.
+  static const List<String> backupKeys = <String>[
+    _serverUrlKey,
+    _serverUrlPrimaryKey,
+    _serverBackupUrlsKey,
+    _serverActiveUrlKey,
+    _usernameKey,
+    _tileServerUrlKey,
+    _tileServerAttributionKey,
+    _mapBackgroundColorKey,
+    _mfaSecretKey,
+    _ollamaApiKey,
+  ];
+
+  Future<Map<String, String>> exportForBackup() async {
+    final result = <String, String>{};
+    for (final key in backupKeys) {
+      final value = await read(key: key);
+      if (value != null && value.isNotEmpty) result[key] = value;
+    }
+    return result;
+  }
+
+  Future<void> importFromBackup(Map<String, dynamic> values) async {
+    for (final key in backupKeys) {
+      final value = values[key];
+      if (value is String && value.isNotEmpty) {
+        await write(key: key, value: value);
+      }
+    }
+  }
+
   Future<void> saveAuthTokens({
     String? accessToken,
     String? refreshToken,
