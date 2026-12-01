@@ -7,6 +7,7 @@ import 'package:endurain/core/theme/app_theme.dart';
 import 'package:endurain/shared/widgets/startup_splash.dart';
 import 'package:endurain/shared/widgets/app_bottom_nav.dart';
 import 'package:endurain/features/auth/login_screen.dart';
+import 'package:endurain/features/notifications/notifications_screen.dart';
 import 'package:endurain/features/onboarding/onboarding_screen.dart';
 import 'package:endurain/features/onboarding/mode_selection_screen.dart';
 import 'package:endurain/features/settings/migration_prompt.dart';
@@ -26,6 +27,7 @@ import 'package:endurain/core/services/widgets_service.dart';
 import 'package:endurain/core/services/connectivity_service.dart';
 import 'package:endurain/core/services/bluetooth_sensor_service.dart';
 import 'package:endurain/core/services/notification_service.dart';
+import 'package:endurain/core/services/push_notification_service.dart';
 import 'package:endurain/core/services/websocket_service.dart';
 import 'package:endurain/core/services/gear_service.dart';
 import 'package:endurain/core/models/gear_model.dart';
@@ -63,6 +65,10 @@ class _AppState extends State<App> {
   Future<void> _initApp() async {
     final settingsLoad = _settings.load();
     unawaited(_initBackgroundServices());
+    unawaited(PushNotificationService.instance.init());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PushNotificationService.instance.consumePendingOpen();
+    });
 
     try {
       await settingsLoad;
@@ -194,6 +200,15 @@ class _AppState extends State<App> {
       final notificationService = serviceLocator<NotificationService>();
       notificationService.init(wsService: wsService);
       wsService.connect();
+
+      PushNotificationService.instance.onNotificationTap = (_) {
+        if (!mounted) return;
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const NotificationsScreen(),
+          ),
+        );
+      };
     } catch (e) {
       debugPrint('Notification services init failed: $e');
     }
