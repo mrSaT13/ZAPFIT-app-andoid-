@@ -5,6 +5,8 @@ import 'package:endurain/core/services/feed_service.dart';
 import 'package:endurain/core/services/notification_service.dart';
 import 'package:endurain/core/di/service_locator.dart';
 import 'package:endurain/features/activities/activity_detail_screen.dart';
+import 'package:endurain/features/activities/gear_detail_screen.dart';
+import 'package:endurain/core/services/gear_service.dart';
 import 'package:intl/intl.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -175,6 +177,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           Navigator.pop(context);
         }
       };
+    } else if (navTarget != null && navTarget['route'] == 'gear') {
+      final gearId = navTarget['params']?['id'];
+      openTarget = () async {
+        Navigator.pop(context);
+        try {
+          final gearService = serviceLocator<GearService>();
+          await gearService.fetchGears();
+          final match = gearService.gears.where((g) => g.id == gearId).toList();
+          if (!context.mounted) return;
+          if (match.isNotEmpty) {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => GearDetailScreen(gear: match.first),
+              ),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Снаряжение не найдено')),
+            );
+          }
+        } catch (_) {}
+      };
     }
     showDialog<void>(
       context: context,
@@ -215,9 +240,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       case 1: return Icons.fitness_center;
       case 2: return Icons.content_copy;
       case 3: return Icons.forum_outlined;
+      case 4: return Icons.alternate_email;
       case 11: return Icons.person_add;
       case 12: return Icons.how_to_reg;
+      case 13: return Icons.groups;
       case 21: return Icons.watch_off;
+      case 31: return Icons.emoji_events;
+      case 32: return Icons.flag;
+      case 41: return Icons.event;
+      case 42: return Icons.event_busy;
+      case 43: return Icons.timer;
+      case 51: return Icons.build;
+      case 52: return Icons.warning_amber;
+      case 61: return Icons.backup;
+      case 71: return Icons.login;
+      case 72: return Icons.security;
       case 101: return Icons.approval;
       default: return Icons.notifications;
     }
@@ -228,9 +265,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       case 1: return Colors.green;
       case 2: return Colors.orange;
       case 3: return Colors.blue;
+      case 4: return Colors.indigo;
       case 11: return Colors.blue;
       case 12: return Colors.teal;
+      case 13: return Colors.cyan;
       case 21: return Colors.redAccent;
+      case 31: return Colors.amber;
+      case 32: return Colors.green;
+      case 41: return Colors.blue;
+      case 42: return Colors.deepOrange;
+      case 43: return Colors.deepPurple;
+      case 51: return Colors.brown;
+      case 52: return Colors.orange;
+      case 61: return Colors.blueGrey;
+      case 71: return Colors.teal;
+      case 72: return Colors.red;
       case 101: return Colors.purple;
       default: return Colors.grey;
     }

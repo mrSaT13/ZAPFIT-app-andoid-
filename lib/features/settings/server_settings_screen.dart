@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:endurain/l10n/app_localizations.dart';
 import 'package:endurain/core/services/secure_storage_service.dart';
 import 'package:endurain/core/services/auth_service.dart';
+import 'package:endurain/core/services/api_client.dart';
+import 'package:endurain/core/di/service_locator.dart';
 import 'package:endurain/core/utils/platform_utils.dart';
 import 'package:endurain/core/utils/validators.dart';
 import 'package:endurain/core/utils/dialog_utils.dart';
@@ -32,6 +35,12 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
   List<String> _backupUrls = const [];
   String? _activeUrl;
   String _username = '';
+  bool _notifSocial = true;
+  bool _notifTraining = true;
+  bool _notifGear = true;
+  bool _notifService = true;
+  bool _notifSecurity = true;
+  bool _notifLoading = true;
 
   @override
   void initState() {
@@ -64,6 +73,130 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _isLoading = false;
       });
     }
+    await _loadNotificationSettings();
+  }
+
+  Future<void> _loadNotificationSettings() async {
+    try {
+      final api = serviceLocator<ApiClient>();
+      final resp = await api.get('/api/v1/profile/notification-settings');
+      if (resp.statusCode == 200 && mounted) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        setState(() {
+          _notifSocial = data['social_enabled'] as bool? ?? true;
+          _notifTraining = data['training_enabled'] as bool? ?? true;
+          _notifGear = data['gear_enabled'] as bool? ?? true;
+          _notifService = data['service_enabled'] as bool? ?? true;
+          _notifSecurity = data['security_enabled'] as bool? ?? true;
+          _notifLoading = false;
+        });
+        return;
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _notifLoading = false);
+  }
+
+  Future<void> _saveNotificationSettings() async {
+    try {
+      final api = serviceLocator<ApiClient>();
+      await api.put('/api/v1/profile/notification-settings', body: {
+        'social_enabled': _notifSocial,
+        'training_enabled': _notifTraining,
+        'gear_enabled': _notifGear,
+        'service_enabled': _notifService,
+        'security_enabled': _notifSecurity,
+      });
+    } catch (_) {}
+  }
+
+  Widget _buildNotificationSettingsSection({required bool cupertino}) {
+    final tiles = <Widget>[
+      _notifSwitch(
+        cupertino: cupertino,
+        title: 'Социальные',
+        subtitle: 'Комментарии, упоминания, подписки, дайджест активностей',
+        value: _notifSocial,
+        onChanged: (v) => setState(() { _notifSocial = v; _saveNotificationSettings(); }),
+      ),
+      _notifSwitch(
+        cupertino: cupertino,
+        title: 'Тренировки и прогресс',
+        subtitle: 'Рекорды, цели, напоминания о тренировках и соревнованиях',
+        value: _notifTraining,
+        onChanged: (v) => setState(() { _notifTraining = v; _saveNotificationSettings(); }),
+      ),
+      _notifSwitch(
+        cupertino: cupertino,
+        title: 'Снаряжение',
+        subtitle: 'Обслуживание и износ деталей',
+        value: _notifGear,
+        onChanged: (v) => setState(() { _notifGear = v; _saveNotificationSettings(); }),
+      ),
+      _notifSwitch(
+        cupertino: cupertino,
+        title: 'Сервисные',
+        subtitle: 'Бэкап, дубликаты, Garmin, системные уведомления',
+        value: _notifService,
+        onChanged: (v) => setState(() { _notifService = v; _saveNotificationSettings(); }),
+      ),
+      _notifSwitch(
+        cupertino: cupertino,
+        title: 'Безопасность',
+        subtitle: 'Новые входы, пароль, MFA, API-ключи',
+        value: _notifSecurity,
+        onChanged: (v) => setState(() { _notifSecurity = v; _saveNotificationSettings(); }),
+      ),
+    ];
+
+    if (cupertino) {
+      return CupertinoListSection.insetGrouped(
+        header: const Text('Уведомления'),
+        children: _notifLoading
+            ? [const CupertinoListTile(title: Text('Загрузка...'))]
+            : tiles,
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(UIConstants.paddingStandard),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Уведомления', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            const Text('Выберите категории push-уведомлений', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            if (_notifLoading)
+              const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+            else
+              ...tiles,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _notifSwitch({
+    required bool cupertino,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    if (cupertino) {
+      return CupertinoListTile(
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: CupertinoSwitch(value: value, onChanged: onChanged),
+      );
+    }
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: Text(subtitle),
+      value: value,
+      onChanged: onChanged,
+    );
   }
 
   Future<void> _saveSettings() async {
@@ -213,6 +346,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
                     ),
                   ],
                 ),
+                _buildNotificationSettingsSection(cupertino: true),
                 const SizedBox(height: 24),
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -299,6 +433,8 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
               validator: (value) => Validators.validateUrl(value, l10n),
               onFieldSubmitted: (_) => _saveSettings(),
             ),
+            const SizedBox(height: 16),
+            _buildNotificationSettingsSection(cupertino: false),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _saveSettings,
