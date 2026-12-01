@@ -584,4 +584,37 @@ class TrainingMetricsService {
         rollingPowers.map((p) => p * p * p * p).reduce((a, b) => a + b) / rollingPowers.length;
     return pow(avg4thPower, 0.25).toDouble();
   }
+
+  /// Estimates FTP (eFTP) from best 20-minute rolling average power.
+  /// eFTP = 0.95 * best 20-min average power.
+  /// Returns null if there is not enough power data.
+  double? estimateFtpFromPowerSamples(List<(int, num)> powerSamples, {int windowSeconds = 1200}) {
+    if (powerSamples.length < 2) return null;
+    final samples = List<(int, num)>.from(powerSamples)..sort((a, b) => a.$1.compareTo(b.$1));
+    final windowMs = windowSeconds * 1000;
+    final totalDuration = samples.last.$1 - samples.first.$1;
+    if (totalDuration < windowMs) return null;
+
+    double bestAvg = 0;
+    int j = 0;
+    double sum = 0;
+    int count = 0;
+    for (int i = 0; i < samples.length; i++) {
+      sum += samples[i].$2.toDouble();
+      count++;
+      final end = samples[i].$1;
+      final start = end - windowMs;
+      while (j < i && samples[j].$1 < start) {
+        sum -= samples[j].$2.toDouble();
+        count--;
+        j++;
+      }
+      if (count > 0 && (end - samples[j].$1) >= windowMs - 1000) {
+        final avg = sum / count;
+        if (avg > bestAvg) bestAvg = avg;
+      }
+    }
+    if (bestAvg <= 0) return null;
+    return bestAvg * 0.95;
+  }
 }

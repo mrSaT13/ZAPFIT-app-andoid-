@@ -353,6 +353,9 @@ class HealthService extends ChangeNotifier {
         final hrvData = await hc.fetchHrv(start: start, end: now);
         if (hrvData.isNotEmpty) {
           _latestHrvRmssd = hrvData.last.value;
+          if (_latestHrvRmssd != null && _latestHrvRmssd! > 0) {
+            await AppSettingsController.instance.setUserHrvRmssd(_latestHrvRmssd!);
+          }
           debugPrint('HealthConnect: HRV rmssd = $_latestHrvRmssd');
         }
       } catch (e) {
@@ -400,6 +403,15 @@ class HealthService extends ChangeNotifier {
       if (weightData.isNotEmpty) {
         await _repository.upsertWeightRecord(weightData.last);
       }
+      try {
+        final hrvData = await hc.fetchHrv(start: start, end: now);
+        if (hrvData.isNotEmpty) {
+          _latestHrvRmssd = hrvData.last.value;
+          if (_latestHrvRmssd != null && _latestHrvRmssd! > 0) {
+            await AppSettingsController.instance.setUserHrvRmssd(_latestHrvRmssd!);
+          }
+        }
+      } catch (_) {}
       await loadLocalData();
     } catch (e) {
       debugPrint('HealthConnect: quick-import error: $e');

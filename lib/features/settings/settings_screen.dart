@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -70,6 +72,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _ollamaPromptController = TextEditingController();
 
   String _version = '';
+  Timer? _profileSyncDebounce;
 
   @override
   void initState() {
@@ -164,6 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    _profileSyncDebounce?.cancel();
     _userService.removeListener(_onProfileChanged);
     _apiKeyFocus.removeListener(_onApiKeyFocusLost);
     _apiKeyFocus.dispose();
@@ -198,6 +202,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _version = '${packageInfo.appName} v${packageInfo.version} (build ${packageInfo.buildNumber})\n\u00A9 2024-${DateTime.now().year}';
       });
     }
+  }
+
+  void _scheduleProfileSync() {
+    _profileSyncDebounce?.cancel();
+    _profileSyncDebounce = Timer(const Duration(seconds: 2), () async {
+      final data = <String, dynamic>{
+        'height': _settings.userHeight > 0 ? _settings.userHeight.round() : null,
+        'weight': _settings.userWeight > 0 ? _settings.userWeight : null,
+        'max_heart_rate': _settings.userMaxHeartRate > 0 ? _settings.userMaxHeartRate : null,
+        'resting_heart_rate': _settings.userRestingHeartRate > 0 ? _settings.userRestingHeartRate : null,
+        'ftp': _settings.userFtp > 0 ? _settings.userFtp.round() : null,
+        'vo2max': _settings.userVo2max > 0 ? _settings.userVo2max : null,
+        'waist_cm': _settings.userWaistCm > 0 ? _settings.userWaistCm : null,
+        'hip_cm': _settings.userHipCm > 0 ? _settings.userHipCm : null,
+        'neck_cm': _settings.userNeckCm > 0 ? _settings.userNeckCm : null,
+        'systolic_bp': _settings.userSystolic > 0 ? _settings.userSystolic : null,
+        'diastolic_bp': _settings.userDiastolic > 0 ? _settings.userDiastolic : null,
+        'hrv_rmssd': _settings.userHrvRmssd > 0 ? _settings.userHrvRmssd : null,
+        'currency': _settings.userCurrency,
+        'gender': _settings.userGender,
+      };
+      await _userService.updateProfileOnServer(data);
+    });
   }
 
   @override
@@ -322,7 +349,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _heightController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(labelText: l10n.profileHeight, border: const OutlineInputBorder(), prefixIcon: const Icon(Icons.height)),
-                    onChanged: (v) => _settings.setUserHeight(double.tryParse(v) ?? 175),
+                    onChanged: (v) { _settings.setUserHeight(double.tryParse(v) ?? 175); _scheduleProfileSync(); },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -331,7 +358,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _weightController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(labelText: l10n.profileWeight, border: const OutlineInputBorder(), prefixIcon: const Icon(Icons.monitor_weight_outlined)),
-                    onChanged: (v) => _settings.setUserWeight(double.tryParse(v) ?? 75),
+                    onChanged: (v) { _settings.setUserWeight(double.tryParse(v) ?? 75); _scheduleProfileSync(); },
                   ),
                 ),
               ],
@@ -352,7 +379,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _maxHrController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(labelText: l10n.profileMaxHr, border: const OutlineInputBorder(), prefixIcon: const Icon(Icons.favorite_border)),
-                    onChanged: (v) => _settings.setUserMaxHeartRate(int.tryParse(v) ?? 185),
+                    onChanged: (v) { _settings.setUserMaxHeartRate(int.tryParse(v) ?? 185); _scheduleProfileSync(); },
                   ),
                 ),
               ],
@@ -365,7 +392,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _restingHrController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'Пульс покоя', border: OutlineInputBorder(), prefixIcon: Icon(Icons.favorite)),
-                    onChanged: (v) => _settings.setUserRestingHeartRate(int.tryParse(v) ?? 60),
+                    onChanged: (v) { _settings.setUserRestingHeartRate(int.tryParse(v) ?? 60); _scheduleProfileSync(); },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -374,7 +401,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _ftpController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'FTP (Вт)', border: OutlineInputBorder(), prefixIcon: Icon(Icons.flash_on)),
-                    onChanged: (v) => _settings.setUserFtp(double.tryParse(v) ?? 0),
+                    onChanged: (v) { _settings.setUserFtp(double.tryParse(v) ?? 0); _scheduleProfileSync(); },
                   ),
                 ),
               ],
@@ -387,7 +414,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _vo2maxController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'VO2max', border: OutlineInputBorder(), prefixIcon: Icon(Icons.air)),
-                    onChanged: (v) => _settings.setUserVo2max(double.tryParse(v) ?? 0),
+                    onChanged: (v) { _settings.setUserVo2max(double.tryParse(v) ?? 0); _scheduleProfileSync(); },
                   ),
                 ),
                 const Spacer(), // Empty space to balance the row
@@ -449,7 +476,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.heart_broken_outlined),
               ),
-              onChanged: (v) => _settings.setUserHrvRmssd(double.tryParse(v) ?? 0),
+              onChanged: (v) { _settings.setUserHrvRmssd(double.tryParse(v) ?? 0); _scheduleProfileSync(); },
             ),
             const SizedBox(height: 12),
             Row(
@@ -465,7 +492,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.straighten),
                     ),
-                    onChanged: (v) => _settings.setUserWaistCm(double.tryParse(v) ?? 0),
+                    onChanged: (v) { _settings.setUserWaistCm(double.tryParse(v) ?? 0); _scheduleProfileSync(); },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -480,7 +507,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.straighten),
                     ),
-                    onChanged: (v) => _settings.setUserHipCm(double.tryParse(v) ?? 0),
+                    onChanged: (v) { _settings.setUserHipCm(double.tryParse(v) ?? 0); _scheduleProfileSync(); },
                   ),
                 ),
               ],
@@ -499,7 +526,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.accessibility_new),
                     ),
-                    onChanged: (v) => _settings.setUserNeckCm(double.tryParse(v) ?? 0),
+                    onChanged: (v) { _settings.setUserNeckCm(double.tryParse(v) ?? 0); _scheduleProfileSync(); },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -520,7 +547,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.bloodtype_outlined),
                     ),
-                    onChanged: (v) => _settings.setUserSystolic(int.tryParse(v) ?? 0),
+                    onChanged: (v) { _settings.setUserSystolic(int.tryParse(v) ?? 0); _scheduleProfileSync(); },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -535,7 +562,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.bloodtype),
                     ),
-                    onChanged: (v) => _settings.setUserDiastolic(int.tryParse(v) ?? 0),
+                    onChanged: (v) { _settings.setUserDiastolic(int.tryParse(v) ?? 0); _scheduleProfileSync(); },
                   ),
                 ),
               ],

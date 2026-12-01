@@ -19,6 +19,13 @@ class UserProfile {
   final int? restingHeartRate;
   final double? ftp;
   final double? vo2max;
+  final double? waistCm;
+  final double? hipCm;
+  final double? neckCm;
+  final int? systolicBp;
+  final int? diastolicBp;
+  final double? hrvRmssd;
+  final String? currency;
   final String? photoPath;
   final String? photoUrl;
   final int? fetchedAtMs;
@@ -37,6 +44,13 @@ class UserProfile {
     this.restingHeartRate,
     this.ftp,
     this.vo2max,
+    this.waistCm,
+    this.hipCm,
+    this.neckCm,
+    this.systolicBp,
+    this.diastolicBp,
+    this.hrvRmssd,
+    this.currency,
     this.photoPath,
     this.photoUrl,
     this.fetchedAtMs,
@@ -57,6 +71,13 @@ class UserProfile {
       restingHeartRate: restingHeartRate,
       ftp: ftp,
       vo2max: vo2max,
+      waistCm: waistCm,
+      hipCm: hipCm,
+      neckCm: neckCm,
+      systolicBp: systolicBp,
+      diastolicBp: diastolicBp,
+      hrvRmssd: hrvRmssd,
+      currency: currency,
       photoPath: photoPath,
       photoUrl: url,
       fetchedAtMs: fetchedAtMs,
@@ -78,6 +99,13 @@ class UserProfile {
       restingHeartRate: (json['resting_heart_rate'] as num?)?.toInt(),
       ftp: (json['ftp'] as num?)?.toDouble(),
       vo2max: (json['vo2max'] as num?)?.toDouble(),
+      waistCm: (json['waist_cm'] as num?)?.toDouble(),
+      hipCm: (json['hip_cm'] as num?)?.toDouble(),
+      neckCm: (json['neck_cm'] as num?)?.toDouble(),
+      systolicBp: (json['systolic_bp'] as num?)?.toInt(),
+      diastolicBp: (json['diastolic_bp'] as num?)?.toInt(),
+      hrvRmssd: (json['hrv_rmssd'] as num?)?.toDouble(),
+      currency: json['currency'] as String?,
       photoPath: json['photo_path'] as String?,
     );
   }
@@ -96,6 +124,13 @@ class UserProfile {
         'resting_heart_rate': restingHeartRate,
         'ftp': ftp,
         'vo2max': vo2max,
+        'waist_cm': waistCm,
+        'hip_cm': hipCm,
+        'neck_cm': neckCm,
+        'systolic_bp': systolicBp,
+        'diastolic_bp': diastolicBp,
+        'hrv_rmssd': hrvRmssd,
+        'currency': currency,
         'photo_path': photoPath,
         'photo_url': photoUrl,
         'fetched_at_ms': fetchedAtMs,
@@ -116,6 +151,13 @@ class UserProfile {
       restingHeartRate: (json['resting_heart_rate'] as num?)?.toInt(),
       ftp: (json['ftp'] as num?)?.toDouble(),
       vo2max: (json['vo2max'] as num?)?.toDouble(),
+      waistCm: (json['waist_cm'] as num?)?.toDouble(),
+      hipCm: (json['hip_cm'] as num?)?.toDouble(),
+      neckCm: (json['neck_cm'] as num?)?.toDouble(),
+      systolicBp: (json['systolic_bp'] as num?)?.toInt(),
+      diastolicBp: (json['diastolic_bp'] as num?)?.toInt(),
+      hrvRmssd: (json['hrv_rmssd'] as num?)?.toDouble(),
+      currency: json['currency'] as String?,
       photoPath: json['photo_path'] as String?,
       photoUrl: json['photo_url'] as String?,
       fetchedAtMs: json['fetched_at_ms'] as int?,
@@ -225,6 +267,24 @@ class UserService extends ChangeNotifier {
         if (_profile!.vo2max != null && _profile!.vo2max! > 0) {
           await _settings.setUserVo2max(_profile!.vo2max!);
         }
+        if (_profile!.waistCm != null && _profile!.waistCm! > 0) {
+          await _settings.setUserWaistCm(_profile!.waistCm!);
+        }
+        if (_profile!.hipCm != null && _profile!.hipCm! > 0) {
+          await _settings.setUserHipCm(_profile!.hipCm!);
+        }
+        if (_profile!.neckCm != null && _profile!.neckCm! > 0) {
+          await _settings.setUserNeckCm(_profile!.neckCm!);
+        }
+        if (_profile!.systolicBp != null && _profile!.systolicBp! > 0) {
+          await _settings.setUserSystolic(_profile!.systolicBp!);
+        }
+        if (_profile!.diastolicBp != null && _profile!.diastolicBp! > 0) {
+          await _settings.setUserDiastolic(_profile!.diastolicBp!);
+        }
+        if (_profile!.hrvRmssd != null && _profile!.hrvRmssd! > 0) {
+          await _settings.setUserHrvRmssd(_profile!.hrvRmssd!);
+        }
         if (_profile!.city != null) {
           await _settings.setUserCity(_profile!.city!);
         }
@@ -232,6 +292,9 @@ class UserService extends ChangeNotifier {
         if (_profile!.birthdate != null && _profile!.birthdate!.isNotEmpty) {
           final parsed = DateTime.tryParse(_profile!.birthdate!);
           if (parsed != null) await _settings.setUserBirthDate(parsed);
+        }
+        if (_profile!.currency != null && _profile!.currency!.isNotEmpty) {
+          await _settings.setUserCurrency(_profile!.currency!);
         }
 
         await _saveToCache(_profile!);
@@ -245,6 +308,19 @@ class UserService extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> updateProfileOnServer(Map<String, dynamic> data) async {
+    try {
+      final response = await _apiClient.put('/api/v1/profile', body: data);
+      if (response.statusCode == 200) {
+        debugPrint('UserService: profile updated on server');
+      } else {
+        debugPrint('UserService: profile update failed ${response.statusCode}: ${response.body}');
+      }
+    } catch (e) {
+      debugPrint('UserService: profile update error: $e');
     }
   }
 
@@ -276,6 +352,13 @@ extension on UserProfile {
       restingHeartRate: restingHeartRate,
       ftp: ftp,
       vo2max: vo2max,
+      waistCm: waistCm,
+      hipCm: hipCm,
+      neckCm: neckCm,
+      systolicBp: systolicBp,
+      diastolicBp: diastolicBp,
+      hrvRmssd: hrvRmssd,
+      currency: currency,
       photoPath: photoPath,
       photoUrl: photoUrl,
       fetchedAtMs: ms,

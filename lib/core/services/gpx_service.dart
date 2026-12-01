@@ -5,6 +5,9 @@ import 'package:endurain/core/models/activity_models.dart';
 import 'package:endurain/core/services/local_activity_repository.dart';
 import 'package:endurain/core/services/api_client.dart';
 import 'package:endurain/core/services/app_settings_controller.dart';
+import 'package:endurain/core/services/training_metrics_service.dart';
+import 'package:endurain/core/services/user_service.dart';
+import 'package:endurain/core/di/service_locator.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -62,7 +65,13 @@ Map<String, dynamic> _parseGpxEntry(String text) {
     final cadElem = el.findAllElements('gpxtpx:cad').firstOrNull ??
                     el.findAllElements('ns3:cad').firstOrNull;
     if (cadElem != null) cadence = int.tryParse(cadElem.innerText);
-    rawPoints.add({'lat': lat, 'lon': lon, 'ele': ele, 'tsMs': ts.millisecondsSinceEpoch, 'dist': totalDist, 'speed': speed, 'hr': hr, 'cad': cadence});
+    double? power;
+    final powerElem = el.findAllElements('gpxtpx:power').firstOrNull ??
+                      el.findAllElements('power').firstOrNull ??
+                      el.findAllElements('ns3:watts').firstOrNull ??
+                      el.findAllElements('watts').firstOrNull;
+    if (powerElem != null) power = double.tryParse(powerElem.innerText);
+    rawPoints.add({'lat': lat, 'lon': lon, 'ele': ele, 'tsMs': ts.millisecondsSinceEpoch, 'dist': totalDist, 'speed': speed, 'hr': hr, 'cad': cadence, 'power': power});
     prevLat = lat; prevLon = lon; prevTs = ts;
   }
   return {'name': name, 'kindSource': kindSource, 'rawPoints': rawPoints, 'totalDist': totalDist};
@@ -241,8 +250,9 @@ class GpxService {
       final dist = raw['dist'] as double;
       double? speed = raw['speed'] as double?;
       int? hr = raw['hr'] as int?;
+      double? power = raw['power'] as double?;
       // Legacy fallback: if isolate didn't parse speed/hr, try XmlElement (for old backups)
-      if ((speed == null || hr == null) && raw.containsKey('elem')) {
+      if ((speed == null || hr == null || power == null) && raw.containsKey('elem')) {
         final element = raw['elem'] as XmlElement;
         if (speed == null) {
           final speedElem = element.findElements('speed').firstOrNull ??
@@ -256,6 +266,12 @@ class GpxService {
                           element.findAllElements('hr').firstOrNull;
           if (hrElem != null) hr = int.tryParse(hrElem.innerText);
         }
+        if (power == null) {
+          final powerElem = element.findAllElements('gpxtpx:power').firstOrNull ??
+                            element.findAllElements('power').firstOrNull ??
+                            element.findAllElements('ns3:watts').firstOrNull;
+          if (powerElem != null) power = double.tryParse(powerElem.innerText);
+        }
       }
 
       final point = ActivityPoint(
@@ -267,6 +283,7 @@ class GpxService {
         speed: speed, 
         distanceFromStartMeters: dist,
         heartRate: hr,
+        power: power,
       );
       pointsToSave.add(point);
       previous = point;
@@ -300,6 +317,27 @@ class GpxService {
           avgHeartRate: avgHr,
           maxHeartRate: maxHr,
         ));
+
+        final powerSamples = pointsToSave
+            .where((p) => p.power != null && p.power! > 0)
+            .map((p) => (p.timestamp.millisecondsSinceEpoch, p.power!))
+            .toList();
+        final eFtp = TrainingMetricsService.instance.estimateFtpFromPowerSamples(powerSamples);
+        if (eFtp != null && eFtp > 0) {
+          final settings = AppSettingsController.instance;
+          final currentFtp = settings.userFtp;
+          if (currentFtp <= 0 || eFtp > currentFtp) {
+            final newFtp = eFtp.roundToDouble();
+            await settings.setUserFtp(newFtp);
+            try {
+              final userService = serviceLocator<UserService>();
+              await userService.updateProfileOnServer({'ftp': newFtp.round()});
+            } catch (e) {
+              debugPrint('FTP sync failed: $e');
+            }
+            debugPrint('eFTP updated: $newFtp W (from GPX import)');
+          }
+        }
       }
     }
     
@@ -347,6 +385,14 @@ class GpxService {
         cadence = int.tryParse(cadElem.innerText);
       }
 
+      double? power;
+      final wattsElem = element.findAllElements('Watts').firstOrNull ??
+          element.findAllElements('ns3:Watts').firstOrNull ??
+          element.findAllElements('ns2:Watts').firstOrNull;
+      if (wattsElem != null) {
+        power = double.tryParse(wattsElem.innerText);
+      }
+
       if (previous != null) {
         distance += distanceInMeters(previous.latitude, previous.longitude, lat, lon);
       }
@@ -360,6 +406,7 @@ class GpxService {
         distanceFromStartMeters: distance,
         heartRate: hr,
         cadence: cadence,
+        power: power,
       );
       pointsToSave.add(point);
       previous = point;
@@ -388,6 +435,27 @@ class GpxService {
           avgHeartRate: avgHr,
           maxHeartRate: maxHr,
         ));
+
+        final powerSamples = pointsToSave
+            .where((p) => p.power != null && p.power! > 0)
+            .map((p) => (p.timestamp.millisecondsSinceEpoch, p.power!))
+            .toList();
+        final eFtp = TrainingMetricsService.instance.estimateFtpFromPowerSamples(powerSamples);
+        if (eFtp != null && eFtp > 0) {
+          final settings = AppSettingsController.instance;
+          final currentFtp = settings.userFtp;
+          if (currentFtp <= 0 || eFtp > currentFtp) {
+            final newFtp = eFtp.roundToDouble();
+            await settings.setUserFtp(newFtp);
+            try {
+              final userService = serviceLocator<UserService>();
+              await userService.updateProfileOnServer({'ftp': newFtp.round()});
+            } catch (e) {
+              debugPrint('FTP sync failed: $e');
+            }
+            debugPrint('eFTP updated: $newFtp W (from TCX import)');
+          }
+        }
       }
     }
 

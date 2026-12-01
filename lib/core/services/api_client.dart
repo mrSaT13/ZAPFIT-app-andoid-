@@ -22,19 +22,20 @@ class ApiClient {
   
   static final Map<String, Uint8List> _imageCache = {};
 
-  Future<http.Response> get(String endpoint) => _makeRequest('GET', endpoint);
-  Future<http.Response> post(String endpoint, {Map<String, dynamic>? body}) => _makeRequest('POST', endpoint, body: body);
+  Future<http.Response> get(String endpoint, {Duration? timeout}) => _makeRequest('GET', endpoint, timeout: timeout);
+  Future<http.Response> post(String endpoint, {Map<String, dynamic>? body, Duration? timeout}) => _makeRequest('POST', endpoint, body: body, timeout: timeout);
   /// Same as [post] but for JSON-array payloads.
-  Future<http.Response> postJson(String endpoint, {Object? body}) => _makeRequest('POST', endpoint, rawBody: body);
-  Future<http.Response> put(String endpoint, {Map<String, dynamic>? body}) => _makeRequest('PUT', endpoint, body: body);
-  Future<http.Response> patch(String endpoint, {Map<String, dynamic>? body}) => _makeRequest('PATCH', endpoint, body: body);
-  Future<http.Response> delete(String endpoint) => _makeRequest('DELETE', endpoint);
+  Future<http.Response> postJson(String endpoint, {Object? body, Duration? timeout}) => _makeRequest('POST', endpoint, rawBody: body, timeout: timeout);
+  Future<http.Response> put(String endpoint, {Map<String, dynamic>? body, Duration? timeout}) => _makeRequest('PUT', endpoint, body: body, timeout: timeout);
+  Future<http.Response> patch(String endpoint, {Map<String, dynamic>? body, Duration? timeout}) => _makeRequest('PATCH', endpoint, body: body, timeout: timeout);
+  Future<http.Response> delete(String endpoint, {Duration? timeout}) => _makeRequest('DELETE', endpoint, timeout: timeout);
 
   Future<http.Response> _makeRequest(
     String method,
     String endpoint, {
     Map<String, dynamic>? body,
     Object? rawBody,
+    Duration? timeout,
   }) async {
     final serverUrl = await _storage.getServerUrl();
     if (serverUrl == null || serverUrl.isEmpty) throw Exception('Server URL not configured');
@@ -49,7 +50,7 @@ class ApiClient {
     }
 
     var headers = await _getHeaders();
-    http.Response response = await _executeRequest(method, url, headers, body: body ?? rawBody);
+    http.Response response = await _executeRequest(method, url, headers, body: body ?? rawBody, timeout: timeout);
 
     if (response.statusCode == 401) {
       debugPrint('ApiClient: 401 error on $endpoint. Attempting token refresh...');
@@ -57,7 +58,7 @@ class ApiClient {
       if (refreshed) {
         debugPrint('ApiClient: Token refreshed. RETRYING request with NEW headers...');
         headers = await _getHeaders(); // IMPORTANT: Get headers with the fresh token
-        response = await _executeRequest(method, url, headers, body: body ?? rawBody);
+        response = await _executeRequest(method, url, headers, body: body ?? rawBody, timeout: timeout);
       }
     }
 
@@ -90,7 +91,7 @@ class ApiClient {
     return headers;
   }
 
-  Future<http.Response> _executeRequest(String method, Uri url, Map<String, String> headers, {Object? body}) async {
+  Future<http.Response> _executeRequest(String method, Uri url, Map<String, String> headers, {Object? body, Duration? timeout}) async {
     try {
       final bodyStr = body != null ? json.encode(body) : null;
       Future<http.Response> request;
@@ -105,7 +106,7 @@ class ApiClient {
         default: throw Exception('Unsupported method: $method');
       }
 
-      return await request.timeout(_defaultTimeout);
+      return await request.timeout(timeout ?? _defaultTimeout);
     } on TimeoutException {
       throw Exception('Connection timeout');
     } catch (e) {

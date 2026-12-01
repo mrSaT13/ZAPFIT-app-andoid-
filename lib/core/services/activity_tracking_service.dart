@@ -13,6 +13,8 @@ import 'package:endurain/core/services/gear_service.dart';
 import 'package:endurain/core/services/goals_service.dart';
 import 'package:endurain/core/services/background_tracking_service.dart';
 import 'package:endurain/core/services/voice_coach_service.dart';
+import 'package:endurain/core/services/training_metrics_service.dart';
+import 'package:endurain/core/services/user_service.dart';
 import 'package:endurain/core/utils/gps_kalman_filter.dart';
 import 'package:endurain/core/di/service_locator.dart';
 import 'package:geolocator/geolocator.dart';
@@ -553,6 +555,19 @@ class ActivityTrackingService {
           );
         }
         savedActivityId = activityId;
+        try {
+          final powerSamples = points.where((p) => p.power != null && p.power! > 0).map((p) => (p.timestamp.millisecondsSinceEpoch, p.power!)).toList();
+          final eFtp = TrainingMetricsService.instance.estimateFtpFromPowerSamples(powerSamples);
+          if (eFtp != null && eFtp > 0) {
+            final settings = AppSettingsController.instance;
+            if (settings.userFtp <= 0 || eFtp > settings.userFtp) {
+              final newFtp = eFtp.roundToDouble();
+              await settings.setUserFtp(newFtp);
+              try { await serviceLocator<UserService>().updateProfileOnServer({'ftp': newFtp.round()}); } catch (_) {}
+              debugPrint('eFTP updated: $newFtp W (from activity recording)');
+            }
+          }
+        } catch (_) {}
         await DevCaptureService.instance.finishSession('activity_$activityId');
         _announceFinish();
       }

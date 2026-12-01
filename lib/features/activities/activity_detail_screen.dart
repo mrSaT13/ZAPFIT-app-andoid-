@@ -100,6 +100,9 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
   String? _aiComment;
   bool _aiLoading = false;
   String? _aiError;
+  bool _serverAiAvailable = false;
+  String? _serverAiModel;
+  String _aiSource = 'local';
 
   // In-memory cache for instant open
   static final Map<int, _DetailCache> _cache = {};
@@ -136,6 +139,25 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
     super.initState();
     _activity = widget.activity;
     _load();
+    unawaited(_checkServerAi());
+  }
+
+  Future<void> _checkServerAi() async {
+    try {
+      final response = await _apiClient.get('/api/v1/nutrition/ai/status');
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body) as Map<String, dynamic>;
+        final enabled = data['enabled'] as bool? ?? false;
+        final configured = data['configured'] as bool? ?? false;
+        if (!mounted) return;
+        setState(() {
+          _serverAiAvailable = enabled && configured;
+          _serverAiModel = data['model'] as String?;
+        });
+      }
+    } catch (e) {
+      debugPrint('Server AI status check failed: $e');
+    }
   }
 
   Future<void> _load() async {
@@ -1946,25 +1968,33 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
     });
     try {
       final settings = AppSettingsController.instance;
-      if (!settings.ollamaEnabled) {
-        throw Exception('ИИ-анализ выключен в настройках');
+      final useLocalOllama = settings.ollamaEnabled;
+      String comment;
+      String source = 'local';
+      if (useLocalOllama) {
+        final apiKey = await settings.getOllamaApiKey();
+        if (apiKey == null || apiKey.isEmpty) throw Exception('Укажите Ollama API ключ в настройках');
+        comment = await OllamaService.instance.generateComment(
+          activity: _activity,
+          totalAscent: _totalAscent,
+          totalDescent: _totalDescent,
+          avgHr: _avgHeartRate > 0 ? _avgHeartRate : null,
+          maxHr: _maxHeartRate > 0 ? _maxHeartRate : null,
+          tss: _zTss,
+          avgSpeed: _activity.durationSeconds > 0 ? (_activity.distanceMeters / 1000) / (_activity.durationSeconds / 3600) : null,
+          avgPace: _avgPace > 0 ? _avgPace : null,
+        );
+      } else if (_serverAiAvailable) {
+        comment = await _generateServerAiComment();
+        source = 'server';
+      } else {
+        throw Exception('ИИ недоступен. Включите Ollama в настройках или настройте ИИ-ассистент на сервере.');
       }
-      final apiKey = await settings.getOllamaApiKey();
-      if (apiKey == null || apiKey.isEmpty) throw Exception('Укажите Ollama API ключ в настройках');
-      final comment = await OllamaService.instance.generateComment(
-        activity: _activity,
-        totalAscent: _totalAscent,
-        totalDescent: _totalDescent,
-        avgHr: _avgHeartRate > 0 ? _avgHeartRate : null,
-        maxHr: _maxHeartRate > 0 ? _maxHeartRate : null,
-        tss: _zTss,
-        avgSpeed: _activity.durationSeconds > 0 ? (_activity.distanceMeters / 1000) / (_activity.durationSeconds / 3600) : null,
-        avgPace: _avgPace > 0 ? _avgPace : null,
-      );
       if (!mounted) return;
       setState(() {
         _aiComment = comment;
         _aiLoading = false;
+        _aiSource = source;
       });
     } catch (e) {
       if (!mounted) return;
@@ -1975,9 +2005,47 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
     }
   }
 
+  Future<String> _generateServerAiComment() async {
+    final avgSpeed = _activity.durationSeconds > 0
+        ? (_activity.distanceMeters / 1000) / (_activity.durationSeconds / 3600)
+        : null;
+    final response = await _apiClient.post(
+      '/api/v1/nutrition/ai/activity-comment',
+      body: {
+        'activity_name': _activity.title,
+        'activity_type': _activity.kind.name,
+        'distance_km': _activity.distanceMeters / 1000,
+        'duration_min': _activity.durationSeconds / 60,
+        'avg_pace_min_km': _avgPace > 0 ? _avgPace : null,
+        'avg_speed_kmh': avgSpeed,
+        'avg_hr': _avgHeartRate > 0 ? _avgHeartRate : null,
+        'max_hr': _maxHeartRate > 0 ? _maxHeartRate : null,
+        'total_ascent_m': _totalAscent,
+        'total_descent_m': _totalDescent,
+        'tss': _zTss,
+        'calories': _estimatedCalories > 0 ? _estimatedCalories : null,
+        'language': 'ru',
+      },
+      timeout: const Duration(seconds: 150),
+    );
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      final reply = data['reply'] as String?;
+      if (reply != null && reply.trim().isNotEmpty) return reply.trim();
+      throw Exception('Пустой ответ от серверного ИИ');
+    }
+    String detail = 'Ошибка сервера ${response.statusCode}';
+    try {
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      detail = data['detail']?.toString() ?? detail;
+    } catch (_) {}
+    throw Exception(detail);
+  }
+
   Widget _buildAiAnalysisCard() {
     final settings = AppSettingsController.instance;
-    final enabled = settings.ollamaEnabled;
+    final localEnabled = settings.ollamaEnabled;
+    final enabled = localEnabled || _serverAiAvailable;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -2017,7 +2085,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
           ),
           const SizedBox(height: 8),
           if (!enabled) ...[
-            const Text('ИИ-комментарии выключены. Включите тумблер Ollama в настройках, укажите API ключ и модель.', style: TextStyle(fontSize: 13, color: Colors.grey, height: 1.4)),
+            const Text('ИИ недоступен. Включите Ollama в настройках или попросите администратора настроить ИИ-ассистент на сервере.', style: TextStyle(fontSize: 13, color: Colors.grey, height: 1.4)),
           ] else if (_aiLoading) ...[
             const Row(children: [SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 12), Text('Генерирую анализ...', style: TextStyle(fontSize: 13, color: Colors.grey))]),
           ] else if (_aiError != null) ...[
@@ -2044,7 +2112,10 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                   label: const Text('В заметки', style: TextStyle(fontSize: 11)),
                 ),
                 const SizedBox(width: 8),
-                Text('Модель: ${settings.ollamaModel}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                Text(
+                  'Модель: ${_aiSource == 'server' ? (_serverAiModel ?? 'серверный ИИ') : settings.ollamaModel}',
+                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                ),
               ],
             ),
           ] else ...[
