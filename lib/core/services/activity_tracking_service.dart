@@ -8,6 +8,7 @@ import 'package:endurain/core/services/local_activity_repository.dart';
 import 'package:endurain/core/services/local_notification_service.dart';
 import 'package:endurain/core/services/location_service.dart';
 import 'package:endurain/core/services/bluetooth_sensor_service.dart';
+import 'package:endurain/core/services/dev_capture_service.dart';
 import 'package:endurain/core/services/gear_service.dart';
 import 'package:endurain/core/services/goals_service.dart';
 import 'package:endurain/core/services/background_tracking_service.dart';
@@ -301,6 +302,9 @@ class ActivityTrackingService {
         return;
       }
 
+      // Диагностический сбор сырых пакетов датчиков (только по тумблеру).
+      DevCaptureService.instance.startSession('activity_$activityId');
+
       _snapshot = _snapshot.copyWith(activityId: activityId);
       _emit();
       unawaited(_persistState());
@@ -505,6 +509,7 @@ class ActivityTrackingService {
 
     if (activityId != null) {
       if (shouldDiscard) {
+        DevCaptureService.instance.stopSession();
         await _repository.deleteActivity(activityId);
       } else {
         final points = await _repository.getPoints(activityId);
@@ -548,6 +553,7 @@ class ActivityTrackingService {
           );
         }
         savedActivityId = activityId;
+        await DevCaptureService.instance.finishSession('activity_$activityId');
         _announceFinish();
       }
     } else {

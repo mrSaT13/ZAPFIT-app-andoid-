@@ -11,6 +11,7 @@ import 'package:endurain/core/coordinators/coordinator_registry.dart';
 import 'package:endurain/core/services/xiaomi_ble_auth_service.dart';
 import 'package:endurain/core/services/auto_reconnect_service.dart';
 import 'package:endurain/core/services/companion_device_service.dart';
+import 'package:endurain/core/services/dev_capture_service.dart';
 
 enum BluetoothSensorType { heartRate, cadence, power, unknown }
 
@@ -449,6 +450,24 @@ class BluetoothSensorService extends ChangeNotifier {
     _deviceSubscriptions.putIfAbsent(deviceId, () => []).add(sub);
   }
 
+  /// Пишет сырой пакет в dev-журнал только при включённом тумблере
+  /// «Помочь разработчику» и активной сессии записи.
+  void _recordDev(
+    String serviceUuid,
+    String characteristicUuid,
+    List<int> raw,
+    Map<String, dynamic> parsed,
+  ) {
+    final deviceId = _connectedDevices.isNotEmpty ? _connectedDevices.keys.last : '';
+    DevCaptureService.instance.record(
+      deviceId: deviceId,
+      serviceUuid: serviceUuid,
+      characteristicUuid: characteristicUuid,
+      raw: raw,
+      parsed: parsed,
+    );
+  }
+
   void _subscribeToHeartRate(String deviceId, BluetoothService service) {
     for (final characteristic in service.characteristics) {
       if (characteristic.uuid == _heartRateMeasurement) {
@@ -499,6 +518,7 @@ class BluetoothSensorService extends ChangeNotifier {
           if (value.isNotEmpty) {
             final level = value[0];
             _batteryController.add(level);
+            _recordDev('180F', '2A19', value, {'battery': level});
             final existing = _trackedDevices[deviceId];
             if (existing != null) {
               _trackedDevices[deviceId] = existing.copyWith(batteryLevel: level);
@@ -515,6 +535,7 @@ class BluetoothSensorService extends ChangeNotifier {
             if (value.isNotEmpty) {
               final level = value[0];
               _batteryController.add(level);
+              _recordDev('180F', '2A19', value, {'battery': level});
               final existing = _trackedDevices[deviceId];
               if (existing != null) {
                 _trackedDevices[deviceId] = existing.copyWith(batteryLevel: level);
@@ -530,9 +551,29 @@ class BluetoothSensorService extends ChangeNotifier {
   }
 
   void _parseHeartRate(List<int> value) {
+    if (value.isEmpty) return;
     final flags = value[0];
     final isUint16 = (flags & 0x01) != 0;
+    if (value.length < (isUint16 ? 3 : 2)) return;
     int hr = isUint16 ? (value[1] + (value[2] << 8)) : value[1];
+
+    // Разбор RR-интервалов добавочный: штатный BPM выше не меняется.
+    final parsed = <String, dynamic>{'bpm': hr};
+    if ((flags & 0x10) != 0) {
+      try {
+        var offset = isUint16 ? 3 : 2;
+        if ((flags & 0x08) != 0) offset += 2; // energy expenditure present
+        final rr = <int>[];
+        while (offset + 1 < value.length && rr.length < 32) {
+          final raw = value[offset] | (value[offset + 1] << 8);
+          if (raw > 0) rr.add((raw * 1000 / 1024).round());
+          offset += 2;
+        }
+        if (rr.isNotEmpty) parsed['rrMs'] = rr;
+      } catch (_) {}
+    }
+    _recordDev('180D', '2A37', value, parsed);
+
     _lastHeartRate = hr;
     _lastHrTimestamp = DateTime.now();
     _heartRateHistory.add(hr);
@@ -545,6 +586,7 @@ class BluetoothSensorService extends ChangeNotifier {
     if (value.length >= 4) {
       int power = value[2] + (value[3] << 8);
       _powerController.add(power.toDouble());
+      _recordDev('1818', '2A63', value, {'power': power});
     }
   }
 
@@ -571,6 +613,7 @@ class BluetoothSensorService extends ChangeNotifier {
           double rpm = (revDiff * 1024 * 60) / timeDiff;
           if (rpm < 300) {
             _cadenceController.add(rpm.round());
+            _recordDev('1816', '2A5B', value, {'rpm': rpm.round()});
           }
         }
       }

@@ -8,7 +8,9 @@ import 'package:endurain/core/models/workouts_models.dart';
 import 'package:endurain/core/services/app_settings_controller.dart';
 import 'package:endurain/core/services/bluetooth_sensor_service.dart';
 import 'package:endurain/core/services/catalog_service.dart';
+import 'package:endurain/core/services/dev_capture_service.dart';
 import 'package:endurain/core/services/workouts_service.dart';
+import 'package:endurain/features/workouts/dev_session_result_screen.dart';
 import 'package:endurain/features/workouts/widgets/exercise_info_dialog.dart';
 
 /// Live strength workout recording screen.
@@ -49,11 +51,14 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
 
   // ---- finish ----
   bool _saving = false;
+  late final String _devSessionId;
 
   @override
   void initState() {
     super.initState();
     _stopwatch = Stopwatch()..start();
+    _devSessionId = 'strength_${DateTime.now().millisecondsSinceEpoch}';
+    DevCaptureService.instance.startSession(_devSessionId);
     _uiTick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && !_paused) setState(() {});
     });
@@ -87,6 +92,7 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
     _uiTick?.cancel();
     _restTick?.cancel();
     _hrSub?.cancel();
+    DevCaptureService.instance.stopSession();
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     super.dispose();
   }
@@ -339,6 +345,9 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
         } catch (_) {}
       }
 
+      final devPath =
+          await DevCaptureService.instance.finishSession(_devSessionId);
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(sentNow
@@ -347,6 +356,14 @@ class _LiveSessionScreenState extends State<LiveSessionScreen> {
         backgroundColor: sentNow ? Colors.green : Colors.orange,
       ));
       Navigator.pop(context);
+      if (devPath != null && mounted) {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => DevSessionResultScreen(sessionId: _devSessionId),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

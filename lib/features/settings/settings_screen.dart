@@ -1116,6 +1116,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           value: _settings.strengthAutoSyncEnabled,
           onChanged: (v) => _settings.setStrengthAutoSyncEnabled(v),
         ),
+        SwitchListTile(
+          title: const Text('Помочь разработчику'),
+          subtitle: const Text(
+              'Во время записи сохранять сырые данные датчиков (пульс, RR, '
+              'каденс, мощность) в JSON. После тренировки появится кнопка DEV '
+              'для сохранения файла. Выключено — ничего не пишется.'),
+          value: _settings.devCaptureEnabled,
+          onChanged: (v) => _settings.setDevCaptureEnabled(v),
+        ),
         const SizedBox(height: 12),
         ListTile(
           leading: const Icon(Icons.tour, color: Colors.purple),

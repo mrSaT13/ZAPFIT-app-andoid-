@@ -19,6 +19,7 @@ import 'package:endurain/core/services/gear_service.dart';
 import 'package:endurain/core/models/gear_model.dart';
 import 'package:endurain/core/constants/map_constants.dart';
 import 'package:endurain/shared/widgets/secure_image.dart';
+import 'package:endurain/shared/widgets/dev_session_button.dart';
 import 'package:endurain/core/di/service_locator.dart';
 import 'package:endurain/features/activities/edit_activity_screen.dart';
 import 'package:endurain/features/activities/similar_activities_screen.dart';
@@ -957,6 +958,8 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
           if (widget.isOwnActivity) IconButton(icon: const Icon(Icons.share_outlined), onPressed: _shareActivity),
           if (widget.isOwnActivity) IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _editActivity),
           if (widget.isOwnActivity) IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: _deleteActivity),
+          if (widget.isOwnActivity && widget.activity.id != null)
+            DevSessionButton(sessionId: 'activity_${widget.activity.id}'),
         ],
       ),
       body: RefreshIndicator(
