@@ -21,6 +21,7 @@ import 'package:endurain/core/services/steps_counter_service.dart';
 import 'package:endurain/features/settings/goals_screen.dart';
 import 'package:endurain/features/settings/about_page.dart';
 import 'package:endurain/features/settings/offline_map_download_screen.dart';
+import 'package:endurain/features/settings/server_settings_screen.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:endurain/core/utils/vo2max_calculator.dart';
 import 'package:endurain/core/services/training_metrics_service.dart';
@@ -1418,6 +1419,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Text(l10n.serverSettings, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+        const SizedBox(height: 12),
+        ListTile(
+          leading: const Icon(Icons.dns_outlined),
+          title: Text(l10n.serverSettingsTitle),
+          subtitle: const Text('Адрес сервера, запасные URL и переключение'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ServerSettingsScreen(onLogout: widget.onLogout),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
         Text(l10n.twoFactorAuth, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
         const SizedBox(height: 12),
         TextField(
